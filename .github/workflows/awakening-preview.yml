@@ -1,0 +1,38 @@
+name: Awakening preview
+on:
+  push:
+    branches: [film/awakening]
+    paths: ['.github/workflows/awakening-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: awakening
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install --break-system-packages pillow
+          npm install --no-audit --no-fund three@0.180.0 playwright@1.55.0
+      - run: python3 assets.py
+      - run: node render.mjs preview
+      - run: |
+          python3 - <<'PY'
+          from PIL import Image,ImageDraw
+          from pathlib import Path
+          o=Image.new('RGB',(960,858))
+          for i,f in enumerate(sorted(Path('frames').glob('*.png'))):
+              im=Image.open(f);im.thumbnail((480,270));x=(i%2)*480;y=(i//2)*286;o.paste(im,(x,y));ImageDraw.Draw(o).text((x+10,y+271),f.stem,fill='white')
+          o.save('preview.jpg',quality=90)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: awakening-preview
+          path: |
+            awakening/preview.jpg
+            awakening/assets/download_report.json
+            awakening/assets/CREDITS.txt
+          retention-days: 1
