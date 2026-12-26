@@ -24,8 +24,8 @@ def walk(v):
         if 'url' in v and 'size' in v: yield v
         for e in v.values(): yield from walk(e)
 for typ in ['diff','nor_gl','rough']:
-    assert typ in j, (typ,j.keys())
-    opts=[x for x in walk(j[typ]['1k']) if x['url'].endswith(('.jpg','.png'))]
+    key={'diff':'Diffuse','nor_gl':'nor_gl','rough':'Rough'}[typ];assert key in j, (key,j.keys())
+    opts=[x for x in walk(j[key]['1k']) if x['url'].endswith(('.jpg','.png'))]
     x=min(opts,key=lambda x:x['size'])
     p=root/(typ+'.jpg');download(x['url'],p)
     assert p.stat().st_size==x['size']
