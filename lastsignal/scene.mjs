@@ -68,8 +68,10 @@ for(let [s,g] of [[-1,dl],[1,dr]]){
  box(-s*.62,1.65,-.23,.07,3,.04,amber,g);
  for(let j=0;j<7;j++){let p=box(0,.35+j*.36,-.23,1.02,.04,.04,black,g);p.rotation.z=s*.12}
 }
+const glyphs={A:[14,17,17,31,17,17,17],B:[30,17,17,30,17,17,30],C:[14,17,16,16,16,17,14],D:[30,17,17,17,17,17,30],E:[31,16,16,30,16,16,31],F:[31,16,16,30,16,16,16],G:[14,17,16,23,17,17,15],H:[17,17,17,31,17,17,17],I:[31,4,4,4,4,4,31],J:[7,2,2,2,18,18,12],K:[17,18,20,24,20,18,17],L:[16,16,16,16,16,16,31],M:[17,27,21,21,17,17,17],N:[17,25,21,19,17,17,17],O:[14,17,17,17,17,17,14],P:[30,17,17,30,16,16,16],Q:[14,17,17,17,21,18,13],R:[30,17,17,30,20,18,17],S:[15,16,16,14,1,1,30],T:[31,4,4,4,4,4,4],U:[17,17,17,17,17,17,14],V:[17,17,17,17,17,10,4],W:[17,17,17,21,21,21,10],X:[17,17,10,4,10,17,17],Y:[17,17,10,4,4,4,4],Z:[31,1,2,4,8,16,31],0:[14,17,19,21,25,17,14],1:[4,12,4,4,4,4,14],4:[2,6,10,18,31,2,2],'/':[1,1,2,4,8,16,16]};
+function pixelText(ctx,str,cy,scale){let x=512-str.length*6*scale/2;for(let ch of str){let a=glyphs[ch]||[];for(let y=0;y<7;y++)for(let k=0;k<5;k++)if((a[y]||0)&(1<<(4-k)))ctx.fillRect(x+k*scale,cy+y*scale,scale*.88,scale*.88);x+=scale*6}}
 function display(text,sub,wid=1.4,base='#10262d',color='#8afce1'){
- const c=document.createElement('canvas');c.width=1024;c.height=384;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,1024,384);g.strokeStyle=color;g.lineWidth=7;g.strokeRect(14,14,996,356);g.fillStyle=color;g.font='600 102px monospace';g.textAlign='center';g.fillText(text,512,180);g.font='36px monospace';g.fillText(sub,512,275);
+ const c=document.createElement('canvas');c.width=1024;c.height=384;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,1024,384);g.strokeStyle=color;g.lineWidth=7;g.strokeRect(14,14,996,356);g.fillStyle=color;pixelText(g,text,70,12);pixelText(g,sub,205,5);
  for(let i=0;i<30;i++){g.fillStyle=i%3?'#1c6b71':color;g.fillRect(36+i*32,320,22,12)}
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;return new T.Mesh(new T.PlaneGeometry(wid,wid*.375),new T.MeshBasicMaterial({map,side:T.DoubleSide}));
 }
@@ -86,7 +88,7 @@ for(let x of [-3.88,-1.34,1.34,3.88]){let p=box(x,2.22,wndZ,.20,3.3,.40,steel,ob
 let glass=new T.Mesh(new T.PlaneGeometry(7.7,3.15),new T.MeshBasicMaterial({color:0x4ca3ba,transparent:true,opacity:.028,side:T.DoubleSide,depthWrite:false}));glass.position.set(0,2.25,wndZ);observ.add(glass);
 const console=group(.85,0,-6.85,observ);box(0,.52,0,1.1,1.02,.56,dark,console);box(0,1.1,0,1.24,.15,.70,steel,console);
 const screenA=display('NO SIGNAL','TRANSMITTER / SEARCHING',1.07,'#201315','#ff8258');const screenB=display('SIGNAL FOUND','RESCUE CRAFT / 01',1.07,'#10252b','#a1fff1');
-for(let scr of [screenA,screenB]){scr.position.set(0,1.22,.025);scr.rotation.x=-Math.PI*.32;console.add(scr)}screenB.visible=false;
+for(let scr of [screenA,screenB]){scr.position.set(0,1.30,-.018);scr.rotation.x=-Math.PI*.32;console.add(scr)}screenB.visible=false;
 for(let i=0;i<7;i++)box(-.41+i*.13,1.184,.26,.055,.018,.05,i===4?green:amber,console);
 const beacon=group(0,0,-8.22,observ);box(0,3.43,0,.7,.18,.3,black,beacon);box(0,3.43,.17,.48,.075,.05,green,beacon);
 
@@ -122,12 +124,12 @@ function runPose(t,weight){
  for(let [side,offset,sign] of [['L',0,1],['R',.5,-1]]){
     let u=(ph+offset)%1,stance=.47,z,y;
     if(u<stance){z=lerp(.32,-.32,u/stance);y=.095}
-    else {let a=(u-stance)/(1-stance);z=lerp(-.32,.32,a);y=.095+.27*Math.sin(a*Math.PI)}
+    else {let a=(u-stance)/(1-stance);z=lerp(-.32,.32,a);y=.095+.21*Math.sin(a*Math.PI)}
     let ankle=bones['foot_'+side],base=localP(ankle),target=base.lerp(V(sign*.155,y,z),weight);
     ik(bones['thigh_'+side],bones['calf_'+side],ankle,target,V(0,0,1));
     let shoulder=localP(bones['upperarm_'+side]),swing=Math.sin(2*Math.PI*(ph+offset));
-    let palm=bones['hand_'+side],palmGoal=localP(palm).lerp(shoulder.clone().add(V(sign*.19,-.30,-.24+.44*(.5+.5*swing))),weight);
-    ik(bones['upperarm_'+side],bones['forearm_'+side],palm,palmGoal,V(sign*.12,-1,0));
+    let palm=bones['hand_'+side],palmGoal=localP(palm).lerp(shoulder.clone().add(V(sign*.035,-.37,-.36+.72*(.5+.5*swing))),weight);
+    ik(bones['upperarm_'+side],bones['forearm_'+side],palm,palmGoal,V(sign*.08,-1,-.32));
  }
 }
 const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;let sg=shadowCanvas.getContext('2d'),sh=sg.createRadialGradient(64,64,5,64,64,64);sh.addColorStop(0,'rgba(0,0,0,.75)');sh.addColorStop(.38,'rgba(0,0,0,.5)');sh.addColorStop(1,'rgba(0,0,0,0)');sg.fillStyle=sh;sg.fillRect(0,0,128,128);
@@ -199,7 +201,7 @@ window.renderFrame=f=>{
  actor.position.set(ax,0,az);actor.rotation.y=Math.PI;
  if(t<5.05){
    anim('walk',t*2.15);let stride=1.22;for(const b of ['thigh_L','thigh_R','calf_L','calf_R','upperarm_L','upperarm_R','forearm_L','forearm_R'])if(bones[b]){let cur=bones[b].quaternion.clone();bones[b].quaternion.copy(rest[b]).slerp(cur,stride)}
-   actor.rotation.x=.14*(1-smth(4.0,5.05,t));actor.position.y=.025*Math.abs(Math.sin(t*2.15*Math.PI*2));runPose(t,1-smth(3.75,5.05,t));
+   actor.rotation.x=.20*(1-smth(4.0,5.05,t));actor.position.y=.025*Math.abs(Math.sin(t*2.15*Math.PI*2));runPose(t,1-smth(3.75,5.05,t));
  }else if(t<7.20){anim('walk',(t-5.05)*1.12);actor.rotation.x=-.025}
  else {anim('look_around',(t-7.2)*.65);actor.rotation.x=0;let hit=smth(7.23,7.64,t)*(1-smth(7.85,8.25,t));actor.updateMatrixWorld(true);if(hit>.001){let hand=bones.hand_R,target=actor.worldToLocal(V(.85+.11,1.235,-6.59));target=localP(hand).lerp(target,hit);ik(bones.upperarm_R,bones.forearm_R,hand,target,V(-.5,-1,0));}if(bones.head)bones.head.quaternion.multiply(qx(-.14*smth(7.81,8.60,t)));}
  actor.updateMatrixWorld(true);shadow.position.set(ax,.012,az+.025);shadow.scale.setScalar(1+.22*Math.abs(Math.sin(t*6.28)));
