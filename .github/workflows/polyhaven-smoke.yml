@@ -1,0 +1,49 @@
+name: Poly Haven Python smoke test
+on:
+  push:
+    branches: [test/polyhaven-python]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch and verify asset
+        run: |
+          python3 - <<'PY'
+          import urllib.request, json, pathlib, hashlib, time
+          start=time.monotonic()
+          def get(url, limit):
+              assert url.startswith('https://')
+              req=urllib.request.Request(url,headers={'User-Agent':'CineloopTools/0.1 (braintimebox/cineloop-tools)'})
+              with urllib.request.urlopen(req,timeout=25) as r:
+                  data=r.read(limit+1)
+                  assert len(data)<=limit
+                  return data
+          catalog=json.loads(get('https://api.polyhaven.com/assets?t=models',10000000))
+          assert catalog
+          asset=sorted(catalog)[0]
+          files=json.loads(get('https://api.polyhaven.com/files/'+asset,2000000))
+          def walk(x):
+              if isinstance(x,dict):
+                  if 'url' in x and 'size' in x: yield x
+                  for v in x.values(): yield from walk(v)
+          choices=[x for x in walk(files) if isinstance(x['url'],str) and x['url'].endswith('.gltf') and 0<x['size']<2000000]
+          assert choices, 'No small glTF descriptor'
+          item=min(choices,key=lambda x:x['size'])
+          data=get(item['url'],2000000)
+          assert len(data)==item['size']
+          doc=json.loads(data)
+          assert doc['asset']['version']=='2.0'
+          out=pathlib.Path('out');out.mkdir()
+          (out/'model.gltf').write_bytes(data)
+          report={'asset':asset,'catalog_count':len(catalog),'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),'source':item['url'],'seconds':round(time.monotonic()-start,2),'scope':'glTF descriptor only; external dependencies not downloaded'}
+          (out/'report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polyhaven-smoke
+          path: out/
+          retention-days: 1
