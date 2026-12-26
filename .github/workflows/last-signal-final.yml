@@ -1,0 +1,85 @@
+name: Last Signal native FHD film
+on:
+  push:
+    branches: [film/last-signal]
+    paths: ['.github/workflows/last-signal-final.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        part: [0,1,2,3,4,5,6,7]
+    defaults:
+      run:
+        working-directory: lastsignal
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          npm install --no-audit --no-fund three@0.180.0 playwright@1.55.0
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          python3 assets.py
+      - name: Render 45 native frames
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          START=$((PART*45)); END=$((START+45))
+          node render.mjs full "$START" "$END"
+          ffmpeg -v error -y -framerate 30 -start_number "$START" -i frames/frame_%04d.png -frames:v 45 -c:v libx264 -preset fast -crf 17 -pix_fmt yuv420p -movflags +faststart segment.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -of compact segment.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: last-signal-part-${{ matrix.part }}
+          path: |
+            lastsignal/segment.mp4
+            lastsignal/timing.json
+          retention-days: 1
+      - name: Pack editable source and pinned assets
+        if: matrix.part == 0
+        run: |
+          cp ../.github/workflows/last-signal-final.yml workflow.yml
+          zip -qr Last_Signal_source.zip assets assets.py index.html scene.mjs render.mjs audio.py qa.py README.md package.json package-lock.json workflow.yml
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 0
+        with:
+          name: last-signal-editable-source
+          path: lastsignal/Last_Signal_source.zip
+          retention-days: 2
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: last-signal-part-*
+          path: parts
+      - run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          python3 -m pip install --break-system-packages pillow numpy
+          for i in 0 1 2 3 4 5 6 7; do echo "file 'parts/last-signal-part-$i/segment.mp4'"; done > segments.txt
+          ffmpeg -v error -y -f concat -safe 0 -i segments.txt -c copy combined.mp4
+          python3 lastsignal/audio.py
+          ffmpeg -v error -y -i combined.mp4 -i sound.wav -c:v copy -c:a aac -b:a 192k -t 12 -movflags +faststart Last_Signal.mp4
+          python3 lastsignal/qa.py
+          python3 - <<'PY'
+          import json,pathlib
+          rows=[json.loads(p.read_text()) for p in sorted(pathlib.Path('parts').glob('*/timing.json'))]
+          assert len(rows)==8 and sum(x['frames'] for x in rows)==360
+          assert [x['first'] for x in rows]==list(range(0,360,45))
+          pathlib.Path('timings.json').write_text(json.dumps({'parts':rows,'total_render_seconds':sum(x['seconds'] for x in rows),'longest_part_seconds':max(x['seconds'] for x in rows)},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: last-signal-film
+          path: |
+            Last_Signal.mp4
+            Last_Signal_contact.jpg
+            qa.json
+            timings.json
+          retention-days: 2
