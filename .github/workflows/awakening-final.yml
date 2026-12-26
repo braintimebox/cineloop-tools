@@ -1,0 +1,84 @@
+name: Awakening native FHD film
+on:
+  push:
+    branches: [film/awakening]
+    paths: ['.github/workflows/awakening-final.yml']
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        part: [0,1,2,3,4,5]
+    defaults:
+      run:
+        working-directory: awakening
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install --break-system-packages pillow
+          npm install --no-audit --no-fund three@0.180.0 playwright@1.55.0
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+      - run: python3 assets.py
+      - name: Render 50 native frames
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          START=$((PART*50)); END=$((START+50))
+          node render.mjs full "$START" "$END"
+          ffmpeg -v error -y -framerate 30 -start_number "$START" -i frames/frame_%04d.png -frames:v 50 -c:v libx264 -preset fast -crf 17 -pix_fmt yuv420p -movflags +faststart segment.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -of compact segment.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: segment-${{ matrix.part }}
+          path: |
+            awakening/segment.mp4
+            awakening/timing.json
+          retention-days: 1
+      - name: Pack editable source
+        if: matrix.part == 0
+        run: |
+          zip -qr Awakening_source.zip assets assets.py index.html scene.mjs render.mjs audio.py qa.py README.md package.json package-lock.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 0
+        with:
+          name: awakening-editable-source
+          path: awakening/Awakening_source.zip
+          retention-days: 2
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: segment-*
+          path: parts
+      - run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
+          python3 -m pip install --break-system-packages pillow
+          for i in 0 1 2 3 4 5; do echo "file 'parts/segment-$i/segment.mp4'"; done > segments.txt
+          ffmpeg -v error -y -f concat -safe 0 -i segments.txt -c copy combined.mp4
+          python3 awakening/audio.py
+          ffmpeg -v error -y -i combined.mp4 -i sound.wav -c:v copy -c:a aac -b:a 192k -t 10 -movflags +faststart Awakening.mp4
+          python3 awakening/qa.py
+          python3 - <<'PY'
+          import json,pathlib
+          rows=[json.loads(p.read_text()) for p in sorted(pathlib.Path('parts').glob('*/timing.json'))]
+          assert len(rows)==6 and sum(x['frames'] for x in rows)==300
+          pathlib.Path('timings.json').write_text(json.dumps({'parts':rows,'total_render_seconds':sum(x['seconds'] for x in rows),'longest_part_seconds':max(x['seconds'] for x in rows)},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: awakening-film
+          path: |
+            Awakening.mp4
+            qa.json
+            contact.jpg
+            timings.json
+          retention-days: 2
