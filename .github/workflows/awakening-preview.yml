@@ -36,3 +36,5 @@ jobs:
             awakening/assets/download_report.json
             awakening/assets/CREDITS.txt
           retention-days: 1
+
+# Preview retry after API map normalization
